@@ -2,6 +2,12 @@
 
 A local, USB-connected 3D flight simulator controlled by a classic ESP32 Dev Module, a GY-6500 (MPU-6500), and a two-axis analog joystick. Three.js is bundled locally, so the simulator and scenery run offline. The runway, aircraft, rolling terrain, hills, airport buildings, trees, and drifting clouds share one perspective 3D world. The chase camera follows behind the plane, and the runway sits on the same ground surface as the surrounding terrain. The aircraft has a shaped fuselage, wings, tail, windows, propeller, and animated control surfaces and landing gear.
 
+## Advanced scenery
+
+The renderer uses a seeded hydraulic erosion simulation, a moving terrain clipmap, and slope and elevation based grass, rock, and snow textures. The sky uses a Rayleigh scattering approximation and a generated environment lighting map. Sun shafts, wingtip trails, and a district generated with wave function collapse add visual detail. District windows use a view dependent interior mapping shader.
+
+Select **AIRCRAFT · JET** for the jet model and increase throttle above 72% to see its afterburner and shock diamonds in exterior view. Both aircraft use the same training flight model and controls.
+
 ## Wiring
 
 Use the joystick's 3.3 V supply and share ground with the ESP32. **Move VRY from GPIO 23 to GPIO 34:** GPIO 23 on the classic ESP32 does not have an ADC input, so it cannot read the joystick's analog voltage. GPIO 34 is an ADC1 input and is suitable for VRY.
@@ -63,6 +69,7 @@ Use the **1 · TAKEOFF** and **2 · LANDING** buttons to select one of two start
 - `platformio.ini` — PlatformIO board and framework configuration.
 - `flight_simulator.html` — standalone simulator, instruments, and browser serial connection.
 - `assets/flight3d-world.js` — 3D airport, terrain, sky, aircraft, camera, and scenery renderer.
+- `assets/advanced-scenery.js` — terrain, atmosphere, streets, window materials, and aircraft effects.
 - `assets/three.module.js` and `assets/THREE-LICENSE.txt` — bundled Three.js runtime and its license.
 - `assets/flight-mark.svg` — local browser tab icon.
 - `.vscode/extensions.json` — recommends the PlatformIO IDE extension.
