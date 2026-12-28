@@ -1,5 +1,5 @@
 import * as THREE from "./three.module.js";
-import {createTerrain,createAtmosphere,createSunRays,createStreetDistrict,createFlightEffects} from "./advanced-scenery.js";
+import {createTerrain,createAtmosphere,createStreetDistrict,createFlightEffects,createPostProcessing,createInteriorMaterial} from "./advanced-scenery.js";
 
 const clamp = (value, min, max) => Math.max(min, Math.min(max, value));
 const smooth = (a, b, value) => {
@@ -20,7 +20,7 @@ export function createFlight3DWorld(canvas, state, runway, landingTarget, trees,
   const renderer = new THREE.WebGLRenderer({ canvas, antialias: true, logarithmicDepthBuffer: true, powerPreference: "high-performance" });
   renderer.outputColorSpace = THREE.SRGBColorSpace;
   renderer.toneMapping = THREE.ACESFilmicToneMapping;
-  renderer.toneMappingExposure = 1.13;
+  renderer.toneMappingExposure = 1.05;
   renderer.shadowMap.enabled = true;
   renderer.shadowMap.type = THREE.PCFSoftShadowMap;
   renderer.setPixelRatio(Math.min(window.devicePixelRatio || 1, 1.5));
@@ -28,9 +28,9 @@ export function createFlight3DWorld(canvas, state, runway, landingTarget, trees,
   const scene = new THREE.Scene();
   const atmosphere=createAtmosphere(scene,renderer);
   const camera = new THREE.PerspectiveCamera(56, 1, 0.35, 65000);
-  const hemi = new THREE.HemisphereLight(0xe2f2ff, 0x59644a, 2.0);
+  const hemi = new THREE.HemisphereLight(0xe2f2ff, 0x6a6a50, 0.8);
   scene.add(hemi);
-  const sun = new THREE.DirectionalLight(0xffedcc, 2.5);
+  const sun = new THREE.DirectionalLight(0xffe2b8, 3.4);
   sun.position.copy(atmosphere.sunDirection).multiplyScalar(3000);
   sun.castShadow = true;
   sun.shadow.mapSize.set(2048, 2048);
@@ -50,7 +50,7 @@ export function createFlight3DWorld(canvas, state, runway, landingTarget, trees,
   scene.add(worldGroup);
   const terrain=createTerrain(worldGroup,hills);
   const terrainHeightAt=terrain.heightAt;
-  createSunRays(scene,hills);
+  const post=createPostProcessing(renderer);
   createStreetDistrict(scene);
   const mat = (color, roughness = 0.8, metalness = 0) => new THREE.MeshStandardMaterial({ color, roughness, metalness });
   const asphalt = mat(0x3b4143, 0.93), concrete = mat(0x777d79, 0.95), lineWhite = mat(0xf3f2e7, 0.75);
@@ -67,7 +67,7 @@ export function createFlight3DWorld(canvas, state, runway, landingTarget, trees,
   runwayTexture.minFilter=THREE.LinearMipMapLinearFilter;runwayTexture.magFilter=THREE.LinearFilter;
   runwayTexture.anisotropy=Math.min(8,renderer.capabilities.getMaxAnisotropy());runwayTexture.needsUpdate=true;
   asphalt.map=runwayTexture;
-  const taxiYellow = mat(0xe4c74a, 0.82), hangarWall = mat(0xc3c6ba), hangarRoof = mat(0x757f80), darkGlass = mat(0x304e5c, 0.28, 0.1);
+  const taxiYellow = mat(0xe4c74a, 0.82), hangarWall = mat(0xc3c6ba), hangarRoof = mat(0x757f80);
   function box(w, h, d, material, x, y, z, parent = worldGroup, shadows = false) {
     const mesh = new THREE.Mesh(new THREE.BoxGeometry(w, h, d), material);
     mesh.position.set(x, y, z);
@@ -123,22 +123,20 @@ export function createFlight3DWorld(canvas, state, runway, landingTarget, trees,
   }
 
   function addBuildings() {
+    const facade = createInteriorMaterial(0xc3c6ba);
     for (const b of buildings) {
-      const shell = box(b.w, b.h, b.d, hangarWall, b.x, b.h / 2, b.z);
+      const shell = box(b.w, b.h, b.d, facade, b.x, b.h / 2, b.z);
       const roof = box(b.w + 1.5, 0.7, b.d + 1.5, hangarRoof, b.x, b.h + 0.24, b.z);
       roof.rotation.z = (b.x < 0 ? -1 : 1) * 0.035;
       const facing = b.x < 0 ? 1 : -1;
       box(0.12, b.h * 0.58, b.d * 0.56, mat(0x47545a), b.x + facing * (b.w / 2 + 0.08), b.h * 0.34, b.z);
-      if (b.h > 13) {
-        for (let i = -1; i <= 1; i++) box(0.1, 2.2, 3.8, darkGlass, b.x + facing * (b.w / 2 + 0.09), b.h * 0.77, b.z + i * b.d * 0.19, worldGroup, false);
-      }
       shell.castShadow = true;
     }
     const tower = box(15, 31, 15, mat(0xb8b9ae), -330, 15.5, -1170);
     box(22, 7, 22, mat(0x50616a), -330, 34.5, -1170);
     box(24, 1.4, 24, mat(0x87928d), -330, 38.8, -1170);
     tower.castShadow = true;
-    box(104, 8, 55, mat(0xc4c1b2), 265, 4, -640);
+    box(104, 8, 55, createInteriorMaterial(0xc4c1b2), 265, 4, -640);
     box(112, 1, 59, mat(0x8b9390), 265, 8.2, -640);
   }
   addBuildings();
@@ -156,6 +154,8 @@ export function createFlight3DWorld(canvas, state, runway, landingTarget, trees,
     const crownCounts=[0,0,0];
     const place = (x, z, scale) => {
       const y = terrainHeightAt(x, z);
+      if (y > 560 || Math.abs(terrainHeightAt(x + 12, z) - y) + Math.abs(terrainHeightAt(x, z + 12) - y) > 14) return;
+      if (x > 465 && x < 1440 && z > -1010 && z < 225) return;
       d.position.set(x, y + 2.1 * scale, z); d.scale.setScalar(scale); d.rotation.y = hash(Math.round(x), Math.round(z)) * Math.PI * 2; d.updateMatrix(); trunk.setMatrixAt(n, d.matrix);
       const variant = Math.floor(hash(Math.round(x * 1.3), Math.round(z * 0.8)) * 3);
       const crownIndex=crownCounts[variant]++;
@@ -210,7 +210,7 @@ export function createFlight3DWorld(canvas, state, runway, landingTarget, trees,
 
   const aircraft = new THREE.Group();
   scene.add(aircraft);
-  const planeWhite = mat(0xe4e8e3, 0.45, 0.12), planeTop = mat(0xf2f2eb, 0.38, 0.12), blue = mat(0x244a60, 0.35, 0.16), red = mat(0xd34e47, 0.35), green = mat(0x33a883, 0.36), rubber = mat(0x171b1d, 0.92), steel = mat(0x56646a, 0.55, 0.35);
+  const planeWhite = mat(0xe4e8e3, 0.16, 0.55), planeTop = mat(0xf2f2eb, 0.18, 0.5), blue = mat(0x244a60, 0.2, 0.5), red = mat(0xd34e47, 0.35), green = mat(0x33a883, 0.36), rubber = mat(0x171b1d, 0.92), steel = mat(0x56646a, 0.55, 0.35);
   function cylinderBetween(parent, a, b, radius, material, radial = 8) {
     const va = new THREE.Vector3(...a), vb = new THREE.Vector3(...b), direction = vb.clone().sub(va);
     const mesh = new THREE.Mesh(new THREE.CylinderGeometry(radius * 0.78, radius, direction.length(), radial), material);
@@ -252,7 +252,7 @@ export function createFlight3DWorld(canvas, state, runway, landingTarget, trees,
   verticalShape([[-.85,.13],[.75,.13],[.68,1.65],[.36,1.72]],planeWhite,finGroup);
   verticalShape([[.25,.38],[.62,.38],[.59,1.55],[.4,1.59]],red,finGroup,.012);
   verticalShape([[.25,.38],[.62,.38],[.59,1.55],[.4,1.59]],red,finGroup,-.012);
-  const windows = mat(0x315369, 0.25, 0.15);
+  const windows = mat(0x315369, 0.05, 0.9);
   for (const side of [-1, 1]) for (let i = 0; i < 3; i++) {
     const pane = new THREE.Mesh(new THREE.BoxGeometry(0.018, 0.2, 0.48), windows);
     pane.position.set(side * 0.39, 0.34, -1.2 + i * 0.65); aircraft.add(pane);
@@ -362,7 +362,7 @@ export function createFlight3DWorld(canvas, state, runway, landingTarget, trees,
       material.emissive.setHex(i < whitePapi ? 0xf5f3e8 : 0xe52b37);
     }
     updateGuide();
-    effects.update(currentState,isJet,dt);
+    effects.update(currentState,isJet,dt,camera);
 
     const exterior = currentState.viewMode === "exterior";
     cockpitGroup.visible = !exterior;
@@ -385,7 +385,7 @@ export function createFlight3DWorld(canvas, state, runway, landingTarget, trees,
     if (clouds[0].position.x > 15500) clouds[0].position.x = -15500;
     if (clouds[1].position.x > 15500) clouds[1].position.x = -15500;
     atmosphere.update(camera);
-    renderer.render(scene, camera);
+    post.render(scene, camera);
   }
   function resize(width, height, pixelRatio = 1) {
     renderer.setPixelRatio(Math.min(pixelRatio, 1.5));
